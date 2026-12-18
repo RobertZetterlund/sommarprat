@@ -4,6 +4,7 @@ const crypto = require('node:crypto');
 const { promisify } = require('node:util');
 const execFile = promisify(require('node:child_process').execFile);
 const { ROOT } = require('./import-sr.cjs');
+const { fetchWithRetry } = require('./http-retry.cjs');
 function coverPayload(bytes) {
   if (bytes.subarray(0, 3).toString('hex') !== 'ffd8ff') throw new Error('Spotify cover must be a JPEG.');
   const body = bytes.toString('base64');
@@ -18,7 +19,7 @@ async function prepareCover(episode, overrides) {
   const override = overrides[episode.srEpisodeId];
   if (override) await fs.copyFile(path.join(ROOT, override.assetPath), input);
   else {
-    const response = await fetch(episode.imageurl, { signal: AbortSignal.timeout(30000) });
+    const response = await fetchWithRetry(episode.imageurl, { signal: AbortSignal.timeout(30000) });
     if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) throw new Error(`Could not download cover for ${episode.title}: HTTP ${response.status}`);
     await fs.writeFile(input, Buffer.from(await response.arrayBuffer()));
   }

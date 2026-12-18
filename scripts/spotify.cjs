@@ -4,6 +4,7 @@ const http = require('node:http');
 const crypto = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { ROOT } = require('./import-sr.cjs');
+const { fetchWithRetry } = require('./http-retry.cjs');
 const REDIRECT = 'http://127.0.0.1:8888/callback';
 const TOKEN_FILE = path.join(ROOT, '.cache/spotify-session.json');
 
@@ -33,7 +34,7 @@ async function spotifyClient({ uploadImages = false } = {}) {
     const headers = { 'Content-Type': 'application/x-www-form-urlencoded' };
     if (process.env.CLIENT_SECRET) headers.Authorization = 'Basic ' +
       Buffer.from(`${clientId}:${process.env.CLIENT_SECRET}`).toString('base64');
-    const response = await fetch('https://accounts.spotify.com/api/token', {
+    const response = await fetchWithRetry('https://accounts.spotify.com/api/token', {
       method: 'POST', headers, body: new URLSearchParams({ client_id: clientId, ...params }),
       signal: AbortSignal.timeout(30000),
     });
@@ -88,18 +89,16 @@ async function spotifyClient({ uploadImages = false } = {}) {
 
   async function api(endpoint, options = {}) {
     const url = endpoint.startsWith('https://api.spotify.com/v1/') ? endpoint : `https://api.spotify.com/v1/${endpoint}`;
-    for (let attempt = 0; attempt < 8; attempt++) {
+    for (let attempt = 0; attempt < 2; attempt++) {
       if (Date.now() >= session.expiresAt - 60000) await exchange({ grant_type: 'refresh_token', refresh_token: session.refresh_token });
       await delay(250);
-      const response = await fetch(url, { ...options, headers: {
+      const response = await fetchWithRetry(url, { ...options, headers: {
         Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json', ...options.headers,
       }, signal: AbortSignal.timeout(30000) });
       if (response.status === 401 && attempt === 0) { session.expiresAt = 0; continue; }
-      if (response.status === 429) { await delay(Math.max(Number(response.headers.get('retry-after')) || 5, 1) * 1000); continue; }
       if (!response.ok) {
         // Never retry ambiguous writes: a successful creation whose response was
         // lost is found again by its SR episode marker on the next run.
-        if (response.status >= 500 && !options.method) { await delay(2 ** attempt * 1000); continue; }
         const body = await response.text();
         let detail = body;
         try { const parsed = JSON.parse(body); detail = parsed.error?.message ?? parsed.error_description ?? body; }

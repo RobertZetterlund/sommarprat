@@ -77,6 +77,12 @@ Matches check both song title and artist. Unmatched songs are recorded in `playl
 
 Completed years are exported to `playlist_creation/data/YYYY.json` and `playlist_analysis/data/YYYY/PLAYLIST_ID.json`. Missing popularity and dates of birth remain `null`; existing known birthdays are reused only for exact host-name matches. No new birthdays are scraped or guessed.
 
+### Interrupted runs and rate limits
+
+Rerun the same season command after a failure. The importer saves each created playlist ID immediately, stores completed cover checksums, and caches search results. Some already completed playlists may be revisited, but songs are replaced rather than appended and saved IDs are reused.
+
+Transport failures now report the HTTP method, host, endpoint, and network error code. Reads, cover-image downloads, and replacement PUTs retry with bounded exponential backoff. Playlist-creation POSTs are not automatically repeated after ambiguous connection failures, because Spotify might already have created the playlist; the next run reconciles it using its SR episode marker. HTTP 429 responses log their `Retry-After` pause. A `QUOTA_EXCEEDED` response stops immediately and reports when to retry instead of repeatedly consuming quota.
+
 ### Spotify cover uploads
 
 The season/creation command uploads the host portrait after adding the playlist’s songs. It uses the same episode-page override as the website, or the original SR portrait when no override is needed. Originals are preserved. A separate JPEG is prepared in `.cache/spotify-covers/`, fitting the whole image onto a square background, and compressed so the **base64 request body** stays within Spotify’s 256 KB limit.
