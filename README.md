@@ -10,7 +10,7 @@ From this repository, run:
 npm run season -- 2027
 ```
 
-Replace `2027` with the season you want, or provide multiple years. The command fetches SR episodes and songs, excludes the programme theme, resolves floral placeholders using the host’s authoritative SR episode page, matches music and creates/resumes Spotify playlists, generates the year cover, regenerates statistics across the archive, exports the selected years to the UI, and runs its checks and production build. It does not depend on an agent or recorded search results. Spotify playlists currently use automatic track artwork; custom Spotify cover uploads are not implemented.
+Replace `2027` with the season you want, or provide multiple years. The command fetches SR episodes and songs, excludes the programme theme, resolves floral placeholders using the host’s authoritative SR episode page, matches music and creates/resumes Spotify playlists, generates the year cover, regenerates statistics across the archive, exports the selected years to the UI, and runs its checks and production build. It does not depend on an agent or recorded search results. Created playlists receive the selected host portrait as their Spotify cover automatically.
 
 One-time prerequisites: Node.js 22+, Python 3, this repository’s ignored `.env` credentials (see below), and the UI checkout next to this repository. The command creates the Python virtual environment and installs Pillow automatically. It prints a local Spotify sign-in link when authorization is needed. A saved session is reused and refreshed. The optional expected account is `SPOTIFY_USER_ID` in `.env`.
 
@@ -73,9 +73,17 @@ npm run create:playlists              # Create/resume playlists for 2023–2026
 
 Creation uses the signed-in account and checks it against `SPOTIFY_USER_ID` (defaults to `r_zetterlund`). Each generated playlist has an SR episode marker. A resumed run reuses that playlist and replaces its songs with the expected sequence, rather than appending duplicates. An explicit year selects the season to update; the default legacy backfill remains 2023–2026.
 
-Matches check both song title and artist. Unmatched songs are recorded in `playlist_creation/matched/YYYY.json`; they are not silently replaced with the first search result. Review that file for omissions. Source music order is retained. The shared `scripts/track-policy.cjs` excludes “Sommar, sommar, sommar” regardless of punctuation, capitalization, or release/version suffix. This rule runs on source imports (including cached imports), Spotify results, and statistics. The original filler-track exclusions also remain in place. Spotify playlists use automatic track artwork; SR year covers are generated separately below.
+Matches check both song title and artist. Unmatched songs are recorded in `playlist_creation/matched/YYYY.json`; they are not silently replaced with the first search result. Review that file for omissions. Source music order is retained. The shared `scripts/track-policy.cjs` excludes “Sommar, sommar, sommar” regardless of punctuation, capitalization, or release/version suffix. This rule runs on source imports (including cached imports), Spotify results, and statistics. The original filler-track exclusions also remain in place. Spotify playlist covers use the selected host portraits; SR year covers are generated separately below.
 
 Completed years are exported to `playlist_creation/data/YYYY.json` and `playlist_analysis/data/YYYY/PLAYLIST_ID.json`. Missing popularity and dates of birth remain `null`; existing known birthdays are reused only for exact host-name matches. No new birthdays are scraped or guessed.
+
+### Spotify cover uploads
+
+The season/creation command uploads the host portrait after adding the playlist’s songs. It uses the same episode-page override as the website, or the original SR portrait when no override is needed. Originals are preserved. A separate JPEG is prepared in `.cache/spotify-covers/`, fitting the whole image onto a square background, and compressed so the **base64 request body** stays within Spotify’s 256 KB limit.
+
+The first creation run after this update asks you to sign in again to grant `ugc-image-upload`. The saved token records granted scopes; refreshing an older token cannot add this permission. Matching-only commands do not request cover-upload access. The upload uses `PUT /playlists/{id}/images`, `image/jpeg`, and raw base64, and accepts an empty success response. A saved cover checksum avoids uploading unchanged covers again on resume; a changed portrait gets uploaded on the next creation run. An upload failure stops the run and preserves the playlist ID for retry.
+
+Direct `npm run create:playlists` also requires the Python/Pillow environment described below; `npm run season -- YEAR` sets it up automatically. Spotify API access must work before uploads can be tested live.
 
 ### Episode portraits
 

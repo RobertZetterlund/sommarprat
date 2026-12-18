@@ -7,7 +7,17 @@ const { ROOT } = require('./import-sr.cjs');
 const REDIRECT = 'http://127.0.0.1:8888/callback';
 const TOKEN_FILE = path.join(ROOT, '.cache/spotify-session.json');
 
-async function spotifyClient() {
+const BASE_SCOPES = ['playlist-modify-public', 'playlist-read-private', 'user-read-private'];
+function missingScopes(session, required) {
+  const granted = new Set((session?.scope ?? '').split(/\s+/));
+  return required.filter(scope => !granted.has(scope));
+}
+async function readSpotifyResponse(response) {
+  const body = await response.text();
+  return body.trim() ? JSON.parse(body) : null;
+}
+async function spotifyClient({ uploadImages = false } = {}) {
+  const requiredScopes = [...BASE_SCOPES, ...(uploadImages ? ['ugc-image-upload'] : [])];
   try { process.loadEnvFile(path.join(ROOT, '.env')); }
   catch (error) { if (error.code !== 'ENOENT') throw error; }
   const clientId = process.env.CLIENT_ID;
@@ -30,7 +40,7 @@ async function spotifyClient() {
     if (!response.ok) throw new Error(`Spotify token exchange failed (HTTP ${response.status}). Check app credentials and redirect URI.`);
     const data = await response.json();
     session = { clientId, access_token: data.access_token, refresh_token: data.refresh_token ?? session?.refresh_token,
-      expiresAt: Date.now() + data.expires_in * 1000 };
+      scope: data.scope ?? session?.scope ?? '', expiresAt: Date.now() + data.expires_in * 1000 };
     await fs.mkdir(path.dirname(TOKEN_FILE), { recursive: true, mode: 0o700 });
     await fs.writeFile(TOKEN_FILE, JSON.stringify(session), { mode: 0o600 });
   }
@@ -47,7 +57,7 @@ async function spotifyClient() {
           const authorize = new URL('https://accounts.spotify.com/authorize');
           authorize.search = new URLSearchParams({ client_id: clientId, response_type: 'code', redirect_uri: REDIRECT,
             state, code_challenge_method: 'S256', code_challenge: challenge,
-            scope: 'playlist-modify-public playlist-read-private user-read-private' });
+            scope: requiredScopes.join(' ') });
           res.writeHead(302, { Location: authorize.href }); res.end(); return;
         }
         if (url.pathname !== '/callback') {
@@ -73,7 +83,8 @@ async function spotifyClient() {
       server.listen(8888, '127.0.0.1', () => console.log('Spotify sign-in: http://127.0.0.1:8888/login'));
     });
   }
-  if (!session) await signIn();
+  if (!session || missingScopes(session, requiredScopes).length) await signIn();
+  if (missingScopes(session, requiredScopes).length) throw new Error("Spotify did not grant all required permissions; authorize the requested scopes and retry.");
 
   async function api(endpoint, options = {}) {
     const url = endpoint.startsWith('https://api.spotify.com/v1/') ? endpoint : `https://api.spotify.com/v1/${endpoint}`;
@@ -95,10 +106,10 @@ async function spotifyClient() {
         catch { /* Spotify also returns plain-text account entitlement errors. */ }
         throw new Error(`Spotify HTTP ${response.status} for ${new URL(url).pathname}: ${String(detail).slice(0, 1000)}`);
       }
-      return response.status === 204 ? null : response.json();
+      return readSpotifyResponse(response);
     }
     throw new Error('Spotify rate-limit/retry budget reached. Run the same command later to resume.');
   }
   return api;
 }
-module.exports = { spotifyClient };
+module.exports = { spotifyClient, missingScopes, readSpotifyResponse };

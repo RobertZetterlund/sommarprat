@@ -2,6 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { ROOT, SOURCE_DIR, atomicJson } = require('./import-sr.cjs');
 const { spotifyClient } = require('./spotify.cjs');
+const { prepareCover, uploadCover } = require('./spotify-covers.cjs');
 const { isThemeSong } = require('./track-policy.cjs');
 const { loadImageOverrides, withPortrait } = require('./portraits.cjs');
 const IGNORED_IDS = new Set(['4OWOm8ol4P3uUT81eyRZxE', '35DC5QMQaubkLrpomPyojT', '15c8eejohMrbZMyA8jqq2t', '6Omr4zDMg6XokKVMtxStmw', '4Q43RBPGJymRQHJCTSWXKz']);
@@ -42,7 +43,7 @@ async function main() {
   const sources = await Promise.all(selectedYears.map(year => readJson(path.join(SOURCE_DIR, `${year}.json`))));
   if (sources.some(source => !source.complete || !source.episodes.length)) throw new Error("An SR source import is incomplete. Finish npm run import:sr first.");
   const imageOverrides = await loadImageOverrides();
-  const api = await spotifyClient();
+  const api = await spotifyClient({ uploadImages: create });
   const me = await api('me');
   const expectedUser = process.env.SPOTIFY_USER_ID ?? 'r_zetterlund';
   if (create && me.id !== expectedUser) throw new Error(`Signed in as ${me.id}; expected ${expectedUser}. Set SPOTIFY_USER_ID in .env to choose the destination account.`);
@@ -82,6 +83,7 @@ async function main() {
         if (!IGNORED_IDS.has(track.id) && !isThemeSong(track)) matches.push(analysisTrack(track));
       }
       let playlistId = previous.episodes.find(item => item.srEpisodeId === episode.srEpisodeId)?.playlistId;
+      let coverSha256 = previous.episodes.find(item => item.srEpisodeId === episode.srEpisodeId)?.coverSha256;
       if (create && matches.length) {
         const marker = `SR episode ${episode.srEpisodeId}`;
         playlistId ??= existing.find(item => item.owner?.id === me.id && item.description?.includes(marker))?.id;
@@ -103,8 +105,11 @@ async function main() {
         if (uris.length > 100) throw new Error(`More than 100 matched tracks for ${episode.title}; inspect source before creating.`);
         // Replacement makes retrying after an interrupted add idempotent.
         await api(`playlists/${playlistId}/items`, { method: 'PUT', body: JSON.stringify({ uris }) });
+        const cover = await prepareCover(episode, imageOverrides);
+        if (coverSha256 !== cover.sha256) await uploadCover(api, playlistId, cover);
+        coverSha256 = cover.sha256;
       }
-      const entry = { ...episode, playlistId: playlistId ?? null, tracks: matches, unmatched };
+      const entry = { ...episode, playlistId: playlistId ?? null, coverSha256: coverSha256 ?? null, tracks: matches, unmatched };
       matchedEpisodes.push(entry);
       previous.episodes = previous.episodes.filter(item => item.srEpisodeId !== episode.srEpisodeId).concat(entry);
       await atomicJson(matchedFile, { year, episodes: previous.episodes });
