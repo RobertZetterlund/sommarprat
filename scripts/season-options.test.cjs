@@ -15,3 +15,11 @@ test('publishing is opt-in and invalid options cannot silently select another ye
   assert.throws(() => seasonOptions(['2027', '--ui'], 2027), /requires/);
   assert.equal(seasonOptions(['2027', '--ui', '/tmp/example-ui'], 2027).ui, '/tmp/example-ui');
 });
+
+test('episode-page images are opt-in and combine with plan and publish', () => {
+  assert.equal(seasonOptions(['2027'], 2027).episodeImages, false);
+  const options = seasonOptions(['2027', '--episode-images', '--plan', '--publish'], 2026);
+  assert.equal(options.episodeImages, true);
+  assert.equal(options.plan, true);
+  assert.equal(options.publish, true);
+});

@@ -15,10 +15,10 @@ test('portraits come from the episode page metadata and trusted SR image hosts',
   assert.equal(trustedSource('https://fake-sverigesradio.se/host', 'https://static-cdn.sr.se/image.jpg'), false);
   assert.equal(trustedSource('https://www.sverigesradio.se/host', 'https://static-cdn.sr.se.example.test/image.jpg'), false);
 });
-test('all 54 downloaded replacements retain provenance and are ready for same-origin serving', async () => {
+test('downloaded replacements retain provenance and are ready for same-origin serving', async () => {
   const overrides = await loadImageOverrides();
-  assert.equal(Object.keys(overrides).length, 54);
-  const seen = new Set();
+  assert.ok(Object.keys(overrides).length >= 54);
+  const seen = new Map();
   for (const [id, portrait] of Object.entries(overrides)) {
     assert.equal(portrait.sourcePageTitle, portrait.title);
     assert.equal(trustedSource(portrait.sourcePage, portrait.imageUrl), true);
@@ -31,8 +31,8 @@ test('all 54 downloaded replacements retain provenance and are ready for same-or
     const hash = crypto.createHash('sha256').update(bytes).digest('hex');
     assert.equal(hash, portrait.sha256);
     assert.notEqual(hash, portrait.replacedImageSha256);
-    assert.equal(seen.has(hash), false, `Repeated image for ${portrait.title}`);
-    seen.add(hash);
+    if (seen.has(hash)) assert.equal(seen.get(hash), portrait.title, `Image shared by different hosts: ${portrait.title}`);
+    seen.set(hash, portrait.title);
     const episode = { srEpisodeId: Number(id), title: portrait.title, imageurl: portrait.originalImageUrl };
     assert.equal(withPortrait(episode, overrides).imageurl, portrait.publicPath);
     assert.equal(episode.imageurl, portrait.originalImageUrl);

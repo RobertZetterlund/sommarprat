@@ -16,7 +16,7 @@ async function main() {
   const options = seasonOptions(process.argv.slice(2));
   const years = options.years.map(String);
   if (options.plan) {
-    console.log(`Years: ${years.join(', ')}\nUI: ${options.ui}\nSteps: SR import → episode-page portraits → Spotify matching/creation → year covers → all-year statistics/UI export → UI checks/build${options.publish ? ' → commit/push main to deploy on Vercel' : ''}\nSpotify login is required if no saved session exists. No work performed.`);
+    console.log(`Years: ${years.join(', ')}\nUI: ${options.ui}\nPortrait mode: ${options.episodeImages ? 'always use episode pages' : 'automatic floral fallback'}\nSteps: SR import → episode-page portraits → Spotify matching/creation → year covers → all-year statistics/UI export → UI checks/build${options.publish ? ' → commit/push main to deploy on Vercel' : ''}\nSpotify login is required if no saved session exists. No work performed.`);
     return;
   }
   await fs.access(path.join(options.ui, 'package.json'));
@@ -29,7 +29,7 @@ async function main() {
   catch { await run('python3', ['-m', 'venv', '.venv']); }
   await run(python, ['-m', 'pip', 'install', '-r', 'python/requirements.txt']);
   await run(process.execPath, ['scripts/import-sr.cjs', ...years]);
-  await run(process.execPath, ['scripts/refresh-portraits.cjs', ...years]);
+  await run(process.execPath, ['scripts/refresh-portraits.cjs', ...years, ...(options.episodeImages ? ['--episode-images'] : [])]);
   await run(process.execPath, ['scripts/import-spotify.cjs', '--create', ...years]);
   await run(python, ['python/thumbnails.py', ...years]);
   await run(process.execPath, ['scripts/export-ui.cjs', options.ui, ...years]);

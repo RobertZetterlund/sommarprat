@@ -16,9 +16,21 @@ One-time prerequisites: Node.js 22+, Python 3, this repository’s ignored `.env
 
 ```sh
 npm run season -- 2027 --plan                         # Show steps without network requests or writes
+npm run season -- 2027 --episode-images               # Always get portraits from SR episode pages
 npm run season -- 2027 --ui /absolute/path/to/ui      # Use a different UI checkout
 npm run season -- 2027 --publish                      # Also commit/push UI main; Vercel deploys it
 ```
+
+`--episode-images` forces every selected host portrait to come from the SR episode page’s `og:image`, even if the API image is a different placeholder, incorrect, or a broken URL. It refreshes existing overrides too. Without the flag, the known floral-placeholder fallback runs automatically. The image URLs and credits are recorded, and files are served from the UI’s own domain.
+
+To refresh only images without using Spotify:
+
+```sh
+npm run images:refresh -- 2027 --episode-images
+.venv/bin/python python/thumbnails.py 2027
+```
+
+This copies host portraits into the UI and rebuilds the year cover in the source repository. Use the full season command/export step to update published episode metadata and the UI year cover.
 
 `--publish` requires the UI checkout to start clean on `main`, with its `origin` remote and Git authentication configured. It stages only exported data, portraits, and the selected year covers. It pushes only after UI checks pass; Vercel deployment completion is checked separately in the dashboard. Without this flag, all results stay local for review. Keep the source repository’s generated data and images under version control as well.
 

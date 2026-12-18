@@ -29,7 +29,10 @@ async function fetchChecked(url, options = {}) {
 }
 async function main() {
   const overrides = await loadImageOverrides();
-  const years = process.argv.slice(2).length ? process.argv.slice(2).map(Number) : [2023, 2024, 2025, 2026];
+  const args = process.argv.slice(2);
+  const forceEpisodeImages = args.includes('--episode-images');
+  const requestedYears = args.filter(arg => arg !== '--episode-images');
+  const years = requestedYears.length ? requestedYears.map(Number) : [2023, 2024, 2025, 2026];
   if (years.some(year => !Number.isInteger(year) || year < 2005 || year > new Date().getFullYear())) throw new Error("Invalid portrait year.");
   const episodes = [];
   for (const year of years) {
@@ -43,10 +46,14 @@ async function main() {
     while (index < episodes.length) {
       const episode = episodes[index++];
       try {
-        if (overrides[episode.srEpisodeId]) continue;
-        const original = await fetchChecked(episode.imageurl);
-        const originalBytes = Buffer.from(await original.arrayBuffer());
-        if (hash(originalBytes) !== FLORAL_HASH) continue;
+        if (overrides[episode.srEpisodeId] && !forceEpisodeImages) continue;
+        let originalHash = null;
+        if (!forceEpisodeImages) {
+          const original = await fetchChecked(episode.imageurl);
+          originalHash = hash(Buffer.from(await original.arrayBuffer()));
+          if (originalHash !== FLORAL_HASH) continue;
+        }
+        // Forced mode bypasses the API image entirely, including broken URLs.
         // Follow the episode's authoritative ID to the canonical page located
         // by its known SR ID. This avoids picking news collages or namesakes.
         const page = await fetchChecked(episode.episodeUrl);
@@ -62,7 +69,8 @@ async function main() {
         await fs.writeFile(path.join(ROOT, assetPath), bytes);
         overrides[episode.srEpisodeId] = {
           title: episode.title, year: episode.year,
-          originalImageUrl: episode.imageurl, replacedImageSha256: FLORAL_HASH,
+          originalImageUrl: episode.imageurl, replacedImageSha256: originalHash,
+          selectionReason: forceEpisodeImages ? 'episode-images-flag' : 'floral-placeholder',
           searchQuery: `"${episode.title}" sommarprat ${episode.year} site:sverigesradio.se/avsnitt`,
           sourcePage: page.url, sourcePageTitle: meta.title,
           imageUrl: response.url, credit: meta.credit ?? 'Sveriges Radio',
@@ -79,7 +87,7 @@ async function main() {
   const sorted = Object.fromEntries(Object.entries(overrides).sort(([a], [b]) => Number(a) - Number(b)));
   const hashes = new Map();
   for (const [id, portrait] of Object.entries(sorted)) {
-    if (hashes.has(portrait.sha256)) failures.push({ title: portrait.title, error: `Duplicate portrait with episode ${hashes.get(portrait.sha256)}` });
+    if (hashes.has(portrait.sha256) && sorted[hashes.get(portrait.sha256)].title !== portrait.title) failures.push({ title: portrait.title, error: `Duplicate portrait with episode ${hashes.get(portrait.sha256)}` });
     hashes.set(portrait.sha256, id);
   }
   await atomicJson(MANIFEST, sorted);
