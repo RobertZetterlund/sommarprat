@@ -16,5 +16,17 @@
     "querystring": "~0.2.0",
     "request": "~2.83.0",
     "xml2js": "^0.4.23"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "import:sr": "node scripts/import-sr.cjs",
+    "test": "node --test scripts/*.test.cjs",
+    "import:spotify": "node scripts/import-spotify.cjs",
+    "create:playlists": "node scripts/import-spotify.cjs --create",
+    "export:ui": "node scripts/export-ui.cjs",
+    "images:refresh": "node scripts/refresh-portraits.cjs",
+    "season": "node scripts/season.cjs"
   }
 }
